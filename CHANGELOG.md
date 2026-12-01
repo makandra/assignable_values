@@ -15,6 +15,7 @@ This project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html
 - Assignable values are compared the same way for unloaded scopes, loaded scopes and arrays. Instances of subclasses of an allowed record's class (e.g. ActiveType form models) are accepted.
 - When the assignable values are a scope over a subclass of the association's class (e.g. `Artist::AsSigned.where(...)`), a plain `Artist` is no longer accepted. Use a scope over the association's own class instead.
 - Validating a `belongs_to` association no longer loads the previously saved record.
+- Changing a restricted polymorphic `belongs_to` association on a saved record is now validated against the assignable values. Previously this raised an error.
 - The decisions which `belongs_to` values are accepted are made in small private methods that you can override for unusual setups. See the README.
 - The gemspec now declares the ActiveRecord versions supported since 2.0.0 (>= 7.0). It previously allowed any version.
 
