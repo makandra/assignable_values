@@ -1256,6 +1256,51 @@ describe AssignableValues::ActiveRecord do
         end.to raise_error(AssignableValues::UnsupportedAssociation)
       end
 
+      context 'with a default' do
+
+        let!(:signed_artist) { Artist.create!(:signed => true) }
+        let!(:unsigned_artist) { Artist.create!(:signed => false) }
+
+        it 'assigns the default record to a new record' do
+          default_artist = signed_artist
+          klass = Song.disposable_copy do
+            assignable_values_for :artist, :default => lambda { default_artist } do
+              Artist.where(:signed => true)
+            end
+          end
+          record = klass.new
+          record.artist.should == signed_artist
+          record.should be_valid
+        end
+
+        it 'assigns the secondary default record if the default record is not assignable' do
+          default_artist = unsigned_artist
+          secondary_default_artist = signed_artist
+          klass = Song.disposable_copy do
+            assignable_values_for :artist, :default => lambda { default_artist }, :secondary_default => lambda { secondary_default_artist } do
+              Artist.where(:signed => true)
+            end
+          end
+          record = klass.new
+          record.artist.should == signed_artist
+          record.should be_valid
+        end
+
+        it 'does not allow a default record that is not assignable' do
+          default_artist = unsigned_artist
+          klass = Song.disposable_copy do
+            assignable_values_for :artist, :default => lambda { default_artist } do
+              Artist.where(:signed => true)
+            end
+          end
+          record = klass.new
+          record.artist.should == unsigned_artist
+          record.should_not be_valid
+          record.errors[:artist_id].should == [I18n.t('errors.messages.inclusion')]
+        end
+
+      end
+
       context 'database queries during validation' do
 
         it 'does not load an association delegate for a blank reference with the :allow_blank option' do
