@@ -304,16 +304,11 @@ module AssignableValues
         end
 
         def assignable_values_from_delegate(record)
-          delegate = available_delegate(record)
+          delegate = delegate(record)
+          delegate.present? or raise DelegateUnavailable, "Cannot query a nil delegate for assignable values"
           delegate_query_method = :"assignable_#{model.name.underscore.gsub('/', '_')}_#{property.to_s.pluralize}"
           args = delegate.method(delegate_query_method).arity == 0 ? [] : [record]
           delegate.send(delegate_query_method, *args)
-        end
-
-        def available_delegate(record)
-          delegate = delegate(record)
-          delegate.present? or raise DelegateUnavailable, "Cannot query a nil delegate for assignable values"
-          delegate
         end
 
         def ensure_values_given

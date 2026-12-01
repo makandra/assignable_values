@@ -16,27 +16,28 @@ module AssignableValues
         # Validation is based on the foreign key, because the association reader returns nil
         # for a foreign key that points to a record the association cannot load.
         def validate_record(record)
-          # Values are only validated when they change. This also keeps a saved reference valid
-          # while it points to a record that was deleted or is now hidden by a scope.
-          return if unchanged_saved_reference?(record)
+          # A saved reference is only validated again when it changes. So a reference to a record that
+          # was deleted or is now hidden stays valid until someone changes it.
+          return if saved_reference_untouched?(record)
+          # Like all restrictions with a delegate, skip the validation when the delegate is blank.
+          return if delegate? && delegate(record).blank?
 
           value = current_value(record)
-          valid = if blank_reference?(record, value)
-            allow_blank?(record) || included_in_assignable_values?(record, nil)
-          elsif dangling_reference?(record, value)
-            # Like any other validation with a delegate, skip this one when the delegate is unavailable.
-            # This raises DelegateUnavailable in that case.
-            available_delegate(record) if delegate?
-            false
-          else
+          valid = if value
+            # A record is assigned or loaded
             included_in_assignable_values?(record, value)
+          elsif association_id(record).blank?
+            # Nothing is referenced
+            allow_blank?(record) || included_in_assignable_values?(record, nil)
+          else
+            # The foreign key points to a record the association cannot load, because it does not exist
+            # or is hidden by a default_scope or by a scope on the belongs_to association
+            false
           end
 
           unless valid
             record.errors.add(error_property, not_included_error_message)
           end
-        rescue DelegateUnavailable
-          # if the delegate is unavailable, the validation is skipped
         end
 
         private
@@ -65,45 +66,28 @@ module AssignableValues
           record.send(association_id_method)
         end
 
-        # Is this a saved reference that was not touched, so it needs no validation?
-        def unchanged_saved_reference?(record)
-          !record.new_record? && reference_unchanged?(record) && !target_mismatch?(record)
+        # The record is saved, its foreign key (and type) are unchanged, and a loaded record, if any,
+        # is the one the foreign key points to.
+        def saved_reference_untouched?(record)
+          !record.new_record? && foreign_key_unchanged?(record) && loaded_record_matches_foreign_key?(record)
         end
 
-        # Do the foreign key (and type for polymorphic associations) equal their database values?
         # We compare with the database value because will_save_change_to_attribute? is always false
         # for virtual attributes, e.g. from ActiveType. Their attribute_in_database is nil, so a
         # virtual foreign key that is present always counts as changed.
-        def reference_unchanged?(record)
+        def foreign_key_unchanged?(record)
           reference_attributes.all? do |attribute|
             record.attribute_in_database(attribute) == record.send(attribute)
           end
         end
 
-        # Does the loaded record not match the foreign key (an unsaved record, or another primary key)?
-        # A record can be assigned without changing the foreign key, e.g. an unsaved record when
-        # the foreign key is blank. That record would be saved together with the record, or it may
-        # have been saved separately in the meantime. Either way it must be validated.
-        def target_mismatch?(record)
-          target = record.association(property).target
-          return false unless target
-
-          # We don't need to compare the type of a polymorphic association. When the type changes,
-          # ActiveRecord considers the loaded record stale and loads it again.
-          target.new_record? || target[reflection.association_primary_key(target.class)] != association_id(record)
-        end
-
-        # Is the foreign key blank, with no record assigned?
-        # The type of a polymorphic association does not count.
-        def blank_reference?(record, value)
-          value.nil? && association_id(record).blank?
-        end
-
-        # Is the foreign key set, but the association loads no record?
-        # This happens when the record does not exist, or is hidden by a default_scope of the
-        # associated model or by a scope on the belongs_to association.
-        def dangling_reference?(record, value)
-          value.nil? && association_id(record).present?
+        # A record can be assigned without changing the foreign key, e.g. an unsaved record when the
+        # foreign key is blank. It may also have been saved separately since. Either way it must be validated.
+        # We don't need to compare the type of a polymorphic association: when the type changes,
+        # ActiveRecord considers the loaded record stale and loads it again.
+        def loaded_record_matches_foreign_key?(record)
+          loaded = record.association(property).target
+          loaded.nil? || (!loaded.new_record? && loaded[reflection.association_primary_key(loaded.class)] == association_id(record))
         end
 
         def has_previously_saved_value?(record)
@@ -113,7 +97,7 @@ module AssignableValues
         def previously_saved_value(record)
           old_id = record.attribute_in_database(association_id_method)
           if old_id.present?
-            if reference_unchanged?(record)
+            if foreign_key_unchanged?(record)
               current_value(record) # no need to query the database if nothing changed
             else
               old_class = if reflection.polymorphic?
