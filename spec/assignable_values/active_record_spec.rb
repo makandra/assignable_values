@@ -8,17 +8,6 @@ def save_without_validation(record)
   end
 end
 
-def sql_queries
-  queries = []
-  subscriber = ActiveSupport::Notifications.subscribe('sql.active_record') do |*, payload|
-    queries << payload[:sql] unless ['SCHEMA', 'TRANSACTION'].include?(payload[:name])
-  end
-  yield
-  queries
-ensure
-  ActiveSupport::Notifications.unsubscribe(subscriber)
-end
-
 describe AssignableValues::ActiveRecord do
 
   describe '.assignable_values' do
@@ -840,20 +829,15 @@ describe AssignableValues::ActiveRecord do
           klass.new(:label => Artist.create!.labels.create!).should_not be_valid
         end
 
-        it 'allows a record of the association class if the assignable values are a scope of a subclass without single table inheritance' do
-          pending 'Waiting for a maintainer decision: Relation#include? requires the record to be an instance of the scope class'
+        it 'does not allow a record of the association class if the assignable values are a scope of a subclass' do
           artist = Artist.create!(:signed => true)
-          signed_artist_class = Class.new(Artist) do
-            def self.name
-              'Artist'
-            end
-          end
           klass = Song.disposable_copy do
             assignable_values_for :artist do
-              signed_artist_class.where(:signed => true)
+              Artist::AsSigned.where(:signed => true)
             end
           end
-          klass.new(:artist => artist).should be_valid
+          klass.new(:artist => artist).should_not be_valid
+          klass.new(:artist => Artist::AsSigned.find(artist.id)).should be_valid
         end
       end
 

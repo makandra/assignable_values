@@ -15,6 +15,8 @@ This project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html
 - Validating a `belongs_to` association no longer loads the previously saved record, and no longer crashes when the foreign key of a polymorphic association changes.
 - A saved record whose foreign key points to a record the association cannot load can no longer set that foreign key to blank, unless `allow_blank` is set.
 - A polymorphic `belongs_to` with an id but a blank type is now rejected, even with `allow_blank: true`.
+- When the assignable values are a scope over a subclass of the association's class (e.g. `Artist::AsSigned.where(...)` with ActiveType), a value of the association's class (a plain `Artist`) is no longer accepted. Use a scope over the association's own class instead (`Artist.where(...)`).
+- The decisions which `belongs_to` values are accepted are made in small private methods that you can override for unusual setups. See the README for the list.
 - An unsaved record built through a `has_many` association that is used as assignable values (e.g. `user.artists.build`) is now accepted.
 - Assignable values given as a model class (e.g. `{ Artist }`) no longer raise a `TypeError` when listing assignable values for a saved record whose association changed.
 - Restricting a `belongs_to` association with a composite foreign key raises `AssignableValues::UnsupportedAssociation`. Such associations were never supported.

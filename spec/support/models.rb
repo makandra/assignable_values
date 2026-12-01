@@ -36,6 +36,12 @@ class Song < ActiveRecord::Base
 
 end
 
+class Artist::AsSigned < ActiveType::Record[Artist]
+end
+
+class Artist::AsForm < ActiveType::Record[Artist]
+end
+
 module Recording
   class Vinyl < ActiveRecord::Base
     self.table_name = 'vinyl_recordings'

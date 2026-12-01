@@ -112,9 +112,19 @@ module AssignableValues
 
         def included_in_assignable_values?(record, value)
           values_or_scope = assignable_values(record, :include_old_value => false)
-          # For a scope, Relation#include? also checks the record's class, so a record of another class
-          # with the same id is not included. Unless the scope is already loaded, it only runs an EXISTS query.
-          values_or_scope.include?(value)
+          if is_scope?(values_or_scope)
+            scope_includes_value?(values_or_scope, value)
+          else
+            values_or_scope.include?(value)
+          end
+        end
+
+        # Override point: Is the value contained in a scope of assignable values?
+        # Relation#include? requires the value to be an instance of the scope's class (or a subclass),
+        # so a record of another class with the same id is rejected. Unless the scope is already
+        # loaded or has a limit, offset or having clause, it only runs an EXISTS query.
+        def scope_includes_value?(scope, value)
+          scope.include?(value)
         end
 
         def is_scope?(object)

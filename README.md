@@ -304,6 +304,17 @@ Validation errors will be attached to the association's foreign key (`artist_id`
 
 A foreign key that the association cannot load is never assignable, even with `allow_blank: true`. This is the case for an id that does not exist, or for a record that is hidden by a `default_scope` or by a scope on the `belongs_to` association. A saved foreign key like this stays valid as long as it is not changed. For polymorphic associations, records are matched by class as well as by id.
 
+When the assignable values are a scope, the assigned record must be an instance of the scope's class or of a subclass. A scope over a subclass of the association's class (e.g. `Artist::AsSigned.where(...)` with [ActiveType](https://github.com/makandra/active_type)) therefore rejects a plain `Artist`. Use a scope over the association's own class instead (`Artist.where(...)`).
+
+If one of these rules does not fit an unusual setup, you can override the private method that makes the decision:
+
+- `AssignableValues::ActiveRecord::Restriction::Base#scope_includes_value?(scope, value)`: Is the value contained in a scope of assignable values?
+- `AssignableValues::ActiveRecord::Restriction::BelongsToAssociation#unchanged_saved_reference?(record)`: Is this a saved reference that was not touched, so it needs no validation?
+- `AssignableValues::ActiveRecord::Restriction::BelongsToAssociation#reference_unchanged?(record)`: Do the foreign key (and type) equal their database values?
+- `AssignableValues::ActiveRecord::Restriction::BelongsToAssociation#target_mismatch?(record)`: Does the loaded record not match the foreign key?
+- `AssignableValues::ActiveRecord::Restriction::BelongsToAssociation#blank_reference?(record, value)`: Is the foreign key blank, with no record assigned?
+- `AssignableValues::ActiveRecord::Restriction::BelongsToAssociation#dangling_reference?(record, value)`: Is the foreign key set, but the association loads no record?
+
 
 How assignable values are evaluated
 -----------------------------------
