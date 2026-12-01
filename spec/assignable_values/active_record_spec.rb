@@ -817,6 +817,57 @@ describe AssignableValues::ActiveRecord do
           klass.new(:label => Artist.create!.labels.create!).should_not be_valid
         end
 
+        context 'with a has_many association as the scope' do
+
+          let(:artist) { Artist.create! }
+          let!(:own_label) { artist.labels.create! }
+          let!(:other_label) { Artist.create!.labels.create! }
+
+          def song_class(labels)
+            Song.disposable_copy do
+              assignable_values_for :label do
+                labels
+              end
+            end
+          end
+
+          def check_queries_and_instantiations(klass, expected_query_count)
+            [[own_label, true], [other_label, false]].each do |label, valid|
+              record = klass.new(:label => label)
+              queries = nil
+              class_names = instantiated_class_names do
+                queries = sql_queries { record.valid?.should == valid }
+              end
+              queries.size.should == expected_query_count
+              queries.each { |query| query.should =~ /\ASELECT 1 AS one\b/i }
+              class_names.should == []
+            end
+          end
+
+          it 'accepts records of an unloaded association, checking each with one EXISTS query' do
+            klass = song_class(artist.labels)
+            artist.labels.should_not be_loaded
+            klass.new(:label_id => own_label.id).should be_valid
+            klass.new(:label_id => other_label.id).should_not be_valid
+            check_queries_and_instantiations(klass, 1)
+            artist.labels.should_not be_loaded
+          end
+
+          it 'accepts records of a loaded association without queries' do
+            artist.labels.load
+            klass = song_class(artist.labels)
+            # Assigning by foreign key needs a query to load the label, but not to check it
+            klass.new(:label_id => own_label.id).should be_valid
+            klass.new(:label_id => other_label.id).should_not be_valid
+            check_queries_and_instantiations(klass, 0)
+          end
+
+          it 'lists the records of the association as assignable values' do
+            song_class(artist.labels).new.assignable_labels.to_a.should == [own_label]
+          end
+
+        end
+
         it 'accepts only the identical unsaved record from a loaded has_many association' do
           artist = Artist.create!
           artist.labels.load
