@@ -65,12 +65,12 @@ module AssignableValues
           record.send(association_id_method)
         end
 
-        # Override point: Is this a saved reference that was not touched, so it needs no validation?
+        # Is this a saved reference that was not touched, so it needs no validation?
         def unchanged_saved_reference?(record)
           !record.new_record? && reference_unchanged?(record) && !target_mismatch?(record)
         end
 
-        # Override point: Do the foreign key (and type for polymorphic associations) equal their database values?
+        # Do the foreign key (and type for polymorphic associations) equal their database values?
         # We compare with the database value because will_save_change_to_attribute? is always false
         # for virtual attributes, e.g. from ActiveType. Their attribute_in_database is nil, so a
         # virtual foreign key that is present always counts as changed.
@@ -80,7 +80,7 @@ module AssignableValues
           end
         end
 
-        # Override point: Does the loaded record not match the foreign key (an unsaved record, or another primary key)?
+        # Does the loaded record not match the foreign key (an unsaved record, or another primary key)?
         # A record can be assigned without changing the foreign key, e.g. an unsaved record when
         # the foreign key is blank. That record would be saved together with the record, or it may
         # have been saved separately in the meantime. Either way it must be validated.
@@ -93,13 +93,13 @@ module AssignableValues
           target.new_record? || target[reflection.association_primary_key(target.class)] != association_id(record)
         end
 
-        # Override point: Is the foreign key blank, with no record assigned?
+        # Is the foreign key blank, with no record assigned?
         # The type of a polymorphic association does not count.
         def blank_reference?(record, value)
           value.nil? && association_id(record).blank?
         end
 
-        # Override point: Is the foreign key set, but the association loads no record?
+        # Is the foreign key set, but the association loads no record?
         # This happens when the record does not exist, or is hidden by a default_scope of the
         # associated model or by a scope on the belongs_to association.
         def dangling_reference?(record, value)

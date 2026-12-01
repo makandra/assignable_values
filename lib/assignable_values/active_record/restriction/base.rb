@@ -119,7 +119,7 @@ module AssignableValues
           end
         end
 
-        # Override point: Is the value contained in a scope of assignable values?
+        # Is the value contained in a scope of assignable values?
         # A loaded scope is checked in memory, like a list. Otherwise Relation#include? requires the value
         # to be an instance of the scope's class (or a subclass) and runs an EXISTS query.
         def scope_includes_value?(scope, value)
@@ -130,7 +130,7 @@ module AssignableValues
           end
         end
 
-        # Override point: Is the value contained in a list of assignable values (an Array or a loaded scope)?
+        # Is the value contained in a list of assignable values (an Array or a loaded scope)?
         # Records are matched with same_record?, other values (e.g. strings) with ==.
         def records_include_value?(records, value)
           if value.is_a?(::ActiveRecord::Base)
@@ -140,7 +140,7 @@ module AssignableValues
           end
         end
 
-        # Override point: Is the value the same record as an allowed record?
+        # Is the value the same record as an allowed record?
         # A saved value matches when it has the same id and is an instance of the allowed record's class or of a
         # subclass (e.g. from ActiveType). That also means it is stored in the same table. An unsaved value, or a
         # value without an id, only matches itself.
@@ -154,6 +154,10 @@ module AssignableValues
 
         def is_scope?(object)
           object.respond_to?(:scoped) || object.respond_to?(:all)
+        end
+
+        def model_class?(value)
+          value.is_a?(Class) && value < ::ActiveRecord::Base
         end
 
         def assignable_multi_value?(record, value)
@@ -276,8 +280,8 @@ module AssignableValues
             record.instance_exec(&@values)
           end
 
-          if assignable_values.is_a?(Class) && is_scope?(assignable_values)
-            # A model class can be used like a scope, but Module#include? does not look for records
+          if model_class?(assignable_values)
+            # A model class (e.g. `{ Artist }`) means all its records
             assignable_values.all
           elsif is_scope?(assignable_values)
             assignable_values

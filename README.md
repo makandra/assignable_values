@@ -306,17 +306,6 @@ A foreign key that the association cannot load is never assignable, even with `a
 
 A record is assignable when it has the same id as an allowed record and is an instance of that record's class or of a subclass (e.g. from ActiveType). This works the same for an unloaded scope, a loaded scope and an Array of records. When the assignable values are a scope, the assigned record must be an instance of the scope's class or of a subclass. A scope over a subclass of the association's class (e.g. `Artist::AsSigned.where(...)` with [ActiveType](https://github.com/makandra/active_type)) therefore rejects a plain `Artist`. Use a scope over the association's own class instead (`Artist.where(...)`).
 
-If one of these rules does not fit an unusual setup, you can override the private method that makes the decision:
-
-- `AssignableValues::ActiveRecord::Restriction::Base#scope_includes_value?(scope, value)`: Is the value contained in a scope of assignable values?
-- `AssignableValues::ActiveRecord::Restriction::Base#records_include_value?(records, value)`: Is the value contained in a list of assignable values (an Array or a loaded scope)?
-- `AssignableValues::ActiveRecord::Restriction::Base#same_record?(allowed_record, value)`: Is the value the same record as an allowed record?
-- `AssignableValues::ActiveRecord::Restriction::BelongsToAssociation#unchanged_saved_reference?(record)`: Is this a saved reference that was not touched, so it needs no validation?
-- `AssignableValues::ActiveRecord::Restriction::BelongsToAssociation#reference_unchanged?(record)`: Do the foreign key (and type) equal their database values?
-- `AssignableValues::ActiveRecord::Restriction::BelongsToAssociation#target_mismatch?(record)`: Does the loaded record not match the foreign key?
-- `AssignableValues::ActiveRecord::Restriction::BelongsToAssociation#blank_reference?(record, value)`: Is the foreign key blank, with no record assigned?
-- `AssignableValues::ActiveRecord::Restriction::BelongsToAssociation#dangling_reference?(record, value)`: Is the foreign key set, but the association loads no record?
-
 
 How assignable values are evaluated
 -----------------------------------
