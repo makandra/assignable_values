@@ -6,6 +6,12 @@ require 'assignable_values'
 require 'rspec_candy/all'
 require 'gemika'
 
+begin
+  require 'active_type'
+rescue LoadError
+  # Specs for ActiveType are skipped when active_type is not in the bundle
+end
+
 I18n.enforce_available_locales = true
 I18n.load_path = [File.join(File.dirname(__FILE__), 'support/i18n.yml')]
 I18n.default_locale = :en

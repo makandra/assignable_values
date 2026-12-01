@@ -23,5 +23,5 @@ Gem::Specification.new do |s|
   s.test_files    = s.files.grep(%r{^spec/})
   s.require_paths = ["lib"]
 
-  s.add_dependency('activerecord', '>=2.3')
+  s.add_dependency('activerecord', '>= 7.0')
 end

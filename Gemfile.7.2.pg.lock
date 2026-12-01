@@ -2,7 +2,7 @@ PATH
   remote: .
   specs:
     assignable_values (2.0.0)
-      activerecord (>= 2.3)
+      activerecord (>= 7.0)
 
 GEM
   remote: https://rubygems.org/

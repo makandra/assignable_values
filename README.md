@@ -302,6 +302,8 @@ Values stored in the database will remain assignable until they are changed, and
 
 Validation errors will be attached to the association's foreign key (`artist_id` in the example above).
 
+A foreign key that the association cannot load is never assignable, even with `allow_blank: true`. This is the case for an id that does not exist, or for a record that is hidden by a `default_scope` or by a scope on the `belongs_to` association. A saved foreign key like this stays valid as long as it is not changed. For polymorphic associations, records are matched by class as well as by id.
+
 
 How assignable values are evaluated
 -----------------------------------

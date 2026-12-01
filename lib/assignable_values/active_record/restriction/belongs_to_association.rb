@@ -8,6 +8,9 @@ module AssignableValues
           if @options[:multiple]
             raise "Option :multiple is not allowed for restricting belongs_to associations."
           end
+          if association_id_method.is_a?(Array)
+            raise UnsupportedAssociation, "Cannot restrict #{model.name}##{property}: belongs_to associations with a composite foreign key are not supported."
+          end
         end
 
         # Validation is based on the foreign key, because the association reader returns nil
@@ -23,6 +26,8 @@ module AssignableValues
           elsif association_id(record).present?
             # The foreign key points to a record that does not exist, or that is hidden by a
             # default_scope of the associated model or by a scope on the belongs_to association.
+            # Like any other validation with a delegate, skip this one when the delegate is unavailable.
+            # This raises DelegateUnavailable in that case.
             available_delegate(record) if delegate?
             false
           else
@@ -63,18 +68,28 @@ module AssignableValues
         end
 
         def unchanged_reference?(record)
-          !record.new_record? && !reference_changed?(record) && !new_record_assigned?(record)
+          !record.new_record? && !reference_changed?(record) && !target_mismatch?(record)
         end
 
+        # We compare with the database value because will_save_change_to_attribute? is always false
+        # for virtual attributes, e.g. from ActiveType. Their attribute_in_database is nil, so a
+        # virtual foreign key that is present always counts as changed.
         def reference_changed?(record)
-          reference_attributes.any? { |attribute| record.will_save_change_to_attribute?(attribute) }
+          reference_attributes.any? do |attribute|
+            record.attribute_in_database(attribute) != record.send(attribute)
+          end
         end
 
-        # An unsaved record can be assigned without changing a blank foreign key.
-        # It would be saved together with the record, so it must be validated.
-        def new_record_assigned?(record)
+        # A record can be assigned without changing the foreign key, e.g. an unsaved record when
+        # the foreign key is blank. That record would be saved together with the record, or it may
+        # have been saved separately in the meantime. Either way it must be validated.
+        def target_mismatch?(record)
           target = record.association(property).target
-          target && target.new_record?
+          return false unless target
+
+          # We don't need to compare the type of a polymorphic association. When the type changes,
+          # ActiveRecord considers the loaded record stale and loads it again.
+          target.new_record? || target[reflection.association_primary_key(target.class)] != association_id(record)
         end
 
         def has_previously_saved_value?(record)
@@ -96,10 +111,6 @@ module AssignableValues
               current_value(record) # no need to query the database if nothing changed
             end
           end
-        end
-
-        def current_value(record)
-          record.send(property)
         end
 
       end

@@ -112,8 +112,6 @@ module AssignableValues
 
         def included_in_assignable_values?(record, value)
           values_or_scope = assignable_values(record, :include_old_value => false)
-          # A model class can be used like a scope, but Module#include? does not look for records.
-          values_or_scope = values_or_scope.all if values_or_scope.is_a?(Class)
           # For a scope, Relation#include? also checks the record's class, so a record of another class
           # with the same id is not included. Unless the scope is already loaded, it only runs an EXISTS query.
           values_or_scope.include?(value)
@@ -243,7 +241,10 @@ module AssignableValues
             record.instance_exec(&@values)
           end
 
-          if is_scope?(assignable_values)
+          if assignable_values.is_a?(Class) && is_scope?(assignable_values)
+            # A model class can be used like a scope, but Module#include? does not look for records
+            assignable_values.all
+          elsif is_scope?(assignable_values)
             assignable_values
           else
             Array(assignable_values)

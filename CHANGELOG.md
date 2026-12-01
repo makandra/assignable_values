@@ -13,6 +13,12 @@ This project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html
 - Security fix: When the assignable values of a polymorphic `belongs_to` association are a scope, a record of another class with an id that exists in the scope is no longer accepted.
 - Security fix: A `belongs_to` foreign key that points to a record the association cannot load (because it does not exist, or is hidden by a `default_scope` or by a scope on the association) is no longer accepted as blank. Newly assigned ids like these are now rejected, even with `allow_blank: true`. A saved reference stays valid as long as its foreign key is not changed, even if its record is now hidden or deleted.
 - Validating a `belongs_to` association no longer loads the previously saved record, and no longer crashes when the foreign key of a polymorphic association changes.
+- A saved record whose foreign key points to a record the association cannot load can no longer set that foreign key to blank, unless `allow_blank` is set.
+- A polymorphic `belongs_to` with an id but a blank type is now rejected, even with `allow_blank: true`.
+- An unsaved record built through a `has_many` association that is used as assignable values (e.g. `user.artists.build`) is now accepted.
+- Assignable values given as a model class (e.g. `{ Artist }`) no longer raise a `TypeError` when listing assignable values for a saved record whose association changed.
+- Restricting a `belongs_to` association with a composite foreign key raises `AssignableValues::UnsupportedAssociation`. Such associations were never supported.
+- The gemspec now requires ActiveRecord >= 7.0, matching the supported versions.
 
 ## 2.0.0 - 2025-12-18
 

@@ -10,6 +10,7 @@ database.rewrite_schema! do
 
   create_table :labels do |t|
     t.string :type
+    t.integer :artist_id
   end
 
   create_table :venues do |t|
