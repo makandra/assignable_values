@@ -142,10 +142,10 @@ module AssignableValues
 
         # Override point: Is the value the same record as an allowed record?
         # A saved value matches when it has the same id and is an instance of the allowed record's class or of a
-        # subclass (e.g. from ActiveType). That also means it is stored in the same table. An unsaved value only
-        # matches itself.
+        # subclass (e.g. from ActiveType). That also means it is stored in the same table. An unsaved value, or a
+        # value without an id, only matches itself.
         def same_record?(allowed_record, value)
-          if value.new_record?
+          if value.new_record? || value.id.nil?
             allowed_record.equal?(value)
           else
             value.is_a?(allowed_record.class) && value.id == allowed_record.id

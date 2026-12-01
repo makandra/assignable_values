@@ -21,7 +21,7 @@
 
 We carefully enhanced the core enum functionality with small tweaks that are useful for web forms, internationalized applications and common authorization patterns.
 
-`assignable_values` is tested with Rails 6.1, 7.1 and 8.0 on Ruby 2.7 and 3.3.
+`assignable_values` is tested with Rails 7.1, 7.2, 8.0 and 8.1 on Ruby 3.3, 3.4 and 4.0, with PostgreSQL and MySQL.
 
 
 Restricting scalar attributes

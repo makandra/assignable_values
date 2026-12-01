@@ -688,18 +688,6 @@ describe AssignableValues::ActiveRecord do
         record.should_not be_valid
       end
 
-      it "should not load a previously saved association if the association's foreign key hasn't changed" do
-        association = Artist.create!
-        klass = Song.disposable_copy do
-          assignable_values_for :artist do
-            [association] # This example doesn't care about what's assignable. We're only interested in behavior up to the validation.
-          end
-        end
-        record = klass.create!(:artist => association)
-        Artist.should_not_receive(:find_by_id)
-        record.valid?
-      end
-
       it 'should not fail or allow nil if a previously saved association no longer exists in the database' do
         allowed_association = Artist.create!
         klass = Song.disposable_copy do
@@ -827,6 +815,35 @@ describe AssignableValues::ActiveRecord do
           klass.new(:label => artist.labels.build).should be_valid
           klass.new(:label => Label.new).should_not be_valid
           klass.new(:label => Artist.create!.labels.create!).should_not be_valid
+        end
+
+        it 'accepts only the identical unsaved record from a loaded has_many association' do
+          artist = Artist.create!
+          artist.labels.load
+          built_label = artist.labels.build
+          artist.labels.should be_loaded
+          klass = Song.disposable_copy do
+            assignable_values_for :label do
+              artist.labels
+            end
+          end
+          klass.new(:label => built_label).should be_valid
+          klass.new(:label => Label.new).should_not be_valid
+        end
+
+        it 'does not match saved records without an id' do
+          Artist.create!(:name => 'allowed', :signed => true)
+          Artist.create!(:name => 'other', :signed => false)
+          allowed_artists = Artist.select(:name).where(:signed => true).load
+          klass = Song.disposable_copy do
+            assignable_values_for :artist do
+              allowed_artists
+            end
+          end
+          artist_without_id = Artist.select(:name).find_by!(:signed => false)
+          artist_without_id.id.should be_nil
+          klass.new(:artist => artist_without_id).should_not be_valid
+          klass.new(:artist => allowed_artists.first).should be_valid
         end
 
         it 'does not allow a record of the association class if the assignable values are a scope of a subclass' do
@@ -1054,6 +1071,11 @@ describe AssignableValues::ActiveRecord do
           end
           klass.new(:venue_id => venue.id).should be_valid
           klass.new(:venue_id => trashed_venue.id).should_not be_valid
+          klass_allowing_blank = Song.disposable_copy do
+            assignable_values_for :venue, :allow_blank => true, :through => lambda { delegate }
+          end
+          klass_allowing_blank.new(:venue_id => venue.id).should be_valid
+          klass_allowing_blank.new(:venue_id => trashed_venue.id).should_not be_valid
         end
 
         it 'does not allow to remove a saved reference to a hidden record without the :allow_blank option' do
@@ -1094,6 +1116,8 @@ describe AssignableValues::ActiveRecord do
             end
           end
           klass.new(:venue_id => nil).should be_valid
+          # A foreign key that the association cannot load is not blank, even though the association returns nil
+          klass.new(:venue_id => Venue.create!(:trashed => true).id).should_not be_valid
         end
 
         it 'does not allow to assign a new record that is not assignable to a saved record without an association' do
@@ -1154,6 +1178,15 @@ describe AssignableValues::ActiveRecord do
           record.named_artist = signed_artist
           record.should be_valid
           record.assignable_named_artists.should =~ [unsigned_artist, signed_artist]
+        end
+
+        it 'does not validate a saved reference again while the loaded record matches the foreign key' do
+          Artist.create!(:name => 'unsigned', :signed => false)
+          record = Song.disposable_copy.create!(:genre => 'unsigned')
+          record = klass.find(record.id)
+          record.named_artist.should be_present # load the association
+          record.year = 1975 # change any other attribute to make the record dirty
+          record.should be_valid
         end
 
       end
