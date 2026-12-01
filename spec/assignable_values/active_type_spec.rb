@@ -2,10 +2,6 @@ require 'spec_helper'
 
 describe AssignableValues::ActiveRecord, 'with ActiveType' do
 
-  before do
-    skip 'active_type is not in the bundle' unless defined?(ActiveType)
-  end
-
   let!(:signed_artist) { Artist.create!(:signed => true) }
   let!(:unsigned_artist) { Artist.create!(:signed => false) }
 

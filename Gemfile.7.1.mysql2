@@ -11,6 +11,7 @@ gem 'database_cleaner'
 gem 'rspec'
 gem 'rspec_candy'
 gem 'gemika', '~> 0.8.0'
+gem 'active_type'
 
 # Gem under test
 gem 'assignable_values', :path => '.'

@@ -7,6 +7,8 @@ PATH
 GEM
   remote: https://rubygems.org/
   specs:
+    active_type (2.8.0)
+      activerecord (>= 6.1)
     activemodel (8.1.1)
       activesupport (= 8.1.1)
     activerecord (8.1.1)
@@ -77,6 +79,7 @@ PLATFORMS
   ruby
 
 DEPENDENCIES
+  active_type
   activerecord (~> 8.1.0)
   assignable_values!
   database_cleaner

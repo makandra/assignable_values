@@ -7,6 +7,8 @@ PATH
 GEM
   remote: https://rubygems.org/
   specs:
+    active_type (2.8.0)
+      activerecord (>= 6.1)
     activemodel (7.2.3)
       activesupport (= 7.2.3)
     activerecord (7.2.3)
@@ -76,6 +78,7 @@ PLATFORMS
   x86_64-linux
 
 DEPENDENCIES
+  active_type
   activerecord (~> 7.2.0)
   assignable_values!
   database_cleaner
