@@ -1475,6 +1475,62 @@ describe AssignableValues::ActiveRecord do
         request_count.should == 0
       end
 
+      context 'when a belongs_to restriction reads its values from another restriction with a delegate' do
+
+        let(:power) do
+          power = Object.new
+          def power.assignable_song_artists
+            Artist.where(:signed => true)
+          end
+          power
+        end
+
+        it 'validates against those values when the delegate is present, and skips the validation when it is blank' do
+          klass = Song.disposable_copy do
+            attr_accessor :power
+            belongs_to :featured_artist, :class_name => 'Artist', :foreign_key => 'promoter_id'
+            assignable_values_for :artist, :allow_blank => true, :through => :power
+            assignable_values_for :featured_artist do
+              assignable_artists
+            end
+          end
+          signed_artist = Artist.create!(:signed => true)
+          unsigned_artist = Artist.create!(:signed => false)
+
+          klass.new(:featured_artist => signed_artist, :power => power).should be_valid
+          record = klass.new(:featured_artist => unsigned_artist, :power => power)
+          record.should_not be_valid
+          record.errors[:promoter_id].should be_present
+
+          record = klass.new(:featured_artist => unsigned_artist)
+          expect { record.valid?.should == true }.to_not raise_error
+          record.errors.should be_empty
+        end
+
+        it 'skips the validation when its own delegate reads values through another blank delegate' do
+          featured_power = Object.new
+          def featured_power.assignable_song_featured_artists(song)
+            song.assignable_artists
+          end
+          klass = Song.disposable_copy do
+            attr_accessor :power
+            belongs_to :featured_artist, :class_name => 'Artist', :foreign_key => 'promoter_id'
+            assignable_values_for :artist, :allow_blank => true, :through => :power
+            assignable_values_for :featured_artist, :through => lambda { featured_power }
+          end
+          signed_artist = Artist.create!(:signed => true)
+          unsigned_artist = Artist.create!(:signed => false)
+
+          klass.new(:featured_artist => signed_artist, :power => power).should be_valid
+          klass.new(:featured_artist => unsigned_artist, :power => power).should_not be_valid
+
+          record = klass.new(:featured_artist => unsigned_artist)
+          expect { record.valid?.should == true }.to_not raise_error
+          record.errors.should be_empty
+        end
+
+      end
+
       context 'when the delegation method returns nil' do
         let(:klass) do
           Song.disposable_copy do
