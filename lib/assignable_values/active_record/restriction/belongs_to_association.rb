@@ -20,16 +20,19 @@ module AssignableValues
           # was deleted or is now hidden stays valid until someone changes it.
           return if saved_reference_untouched?(record)
 
+          value = current_value(record)
+          nothing_referenced = value.nil? && association_id(record).blank?
+          return if nothing_referenced && allow_blank?(record)
+
           # Like all restrictions with a delegate, skip the validation when the delegate is blank.
           return if delegate? && delegate(record).blank?
 
-          value = current_value(record)
           valid = if value
             # A record is assigned or loaded.
             included_in_assignable_values?(record, value)
-          elsif association_id(record).blank?
-            # Nothing is referenced.
-            allow_blank?(record) || included_in_assignable_values?(record, nil)
+          elsif nothing_referenced
+            # Blank is not allowed, unless the assignable values contain nil.
+            included_in_assignable_values?(record, nil)
           else
             # The foreign key points to a record the association cannot load, because it does not exist
             # or is hidden by a default_scope or by a scope on the belongs_to association.

@@ -134,7 +134,7 @@ module AssignableValues
         # Records are matched with same_record?, other values (e.g. strings) with ==.
         def records_include_value?(records, value)
           if value.is_a?(::ActiveRecord::Base)
-            records.any? { |allowed_record| allowed_record.is_a?(::ActiveRecord::Base) && same_record?(allowed_record, value) }
+            records.any? { |allowed_record| same_record?(allowed_record, value) }
           else
             records.include?(value)
           end

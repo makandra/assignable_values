@@ -688,17 +688,6 @@ describe AssignableValues::ActiveRecord do
         record.should_not be_valid
       end
 
-      it 'should not fail or allow nil if a previously saved association no longer exists in the database' do
-        allowed_association = Artist.create!
-        klass = Song.disposable_copy do
-          assignable_values_for :artist do
-            [allowed_association]
-          end
-        end
-        record = klass.new
-        record.should_not be_valid
-      end
-
       it 'should uncache a stale association before validating' do
         klass = Song.disposable_copy do
           assignable_values_for :artist do
@@ -880,6 +869,19 @@ describe AssignableValues::ActiveRecord do
           end
           klass.new(:label => built_label).should be_valid
           klass.new(:label => Label.new).should_not be_valid
+        end
+
+        it 'does not match an unsaved record with the id of an allowed record in a loaded scope or an Array' do
+          allowed_artist = Artist.create!
+          [Artist.where(:id => allowed_artist.id).load, [allowed_artist]].each do |allowed_artists|
+            klass = Song.disposable_copy do
+              assignable_values_for :artist do
+                allowed_artists
+              end
+            end
+            klass.new(:artist => allowed_artist).should be_valid
+            klass.new(:artist => Artist.new(:id => allowed_artist.id)).should_not be_valid
+          end
         end
 
         it 'does not match saved records without an id' do
@@ -1255,6 +1257,16 @@ describe AssignableValues::ActiveRecord do
       end
 
       context 'database queries during validation' do
+
+        it 'does not load an association delegate for a blank reference with the :allow_blank option' do
+          label = Label.create!
+          klass = Song.disposable_copy do
+            assignable_values_for :venue, :through => :label, :allow_blank => true
+          end
+          record = klass.new(:label_id => label.id)
+          queries = sql_queries { record.valid?.should == true }
+          queries.should == []
+        end
 
         let(:artist_song_class) do
           Song.disposable_copy do

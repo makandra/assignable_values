@@ -202,6 +202,12 @@ describe AssignableValues::ActiveRecord, 'with ActiveType' do
         artist_song_class.new(:artist => ActiveType.cast(signed_artist, Artist::AsForm)).should be_valid
       end
 
+      it 'rejects a plain record if the allowed records are of a subclass' do
+        subclass_song_class = song_class(:artist, to_form(Artist::AsSigned.where(:signed => true), form))
+        subclass_song_class.new(:artist => Artist::AsSigned.find(signed_artist.id)).should be_valid
+        subclass_song_class.new(:artist => signed_artist).should_not be_valid
+      end
+
       it 'rejects a forbidden record and an instance of an ActiveType subclass for it' do
         artist_song_class.new(:artist => unsigned_artist).should_not be_valid
         artist_song_class.new(:artist => Artist::AsSigned.find(unsigned_artist.id)).should_not be_valid
