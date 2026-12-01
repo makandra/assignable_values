@@ -10,18 +10,13 @@ This project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html
 
 ### Compatible changes
 
-- Security fix: When the assignable values of a polymorphic `belongs_to` association are a scope, a record of another class with an id that exists in the scope is no longer accepted.
-- Security fix: A `belongs_to` foreign key that points to a record the association cannot load (because it does not exist, or is hidden by a `default_scope` or by a scope on the association) is no longer accepted as blank. Newly assigned ids like these are now rejected, even with `allow_blank: true`. A saved reference stays valid as long as its foreign key is not changed, even if its record is now hidden or deleted.
-- Validating a `belongs_to` association no longer loads the previously saved record, and no longer crashes when the foreign key of a polymorphic association changes.
-- A saved record whose foreign key points to a record the association cannot load can no longer set that foreign key to blank, unless `allow_blank` is set.
-- A polymorphic `belongs_to` with an id but a blank type is now rejected, even with `allow_blank: true`.
-- When the assignable values are a scope over a subclass of the association's class (e.g. `Artist::AsSigned.where(...)` with ActiveType), a value of the association's class (a plain `Artist`) is no longer accepted. Use a scope over the association's own class instead (`Artist.where(...)`).
-- A record now matches an allowed record with the same id when it is an instance of that record's class or of a subclass (e.g. from ActiveType). This works the same for an unloaded scope, a loaded scope and an Array of records. Before, an Array of records only accepted instances of exactly the same class.
-- The decisions which `belongs_to` values are accepted are made in small private methods that you can override for unusual setups. See the README for the list.
-- An unsaved record built through a `has_many` association that is used as assignable values (e.g. `user.artists.build`) is now accepted.
-- Assignable values given as a model class (e.g. `{ Artist }`) no longer raise a `TypeError` when listing assignable values for a saved record whose association changed.
-- Restricting a `belongs_to` association with a composite foreign key raises `AssignableValues::UnsupportedAssociation`. Such associations were never supported.
-- The gemspec now requires ActiveRecord >= 7.0, matching the supported versions.
+- When the assignable values of a polymorphic `belongs_to` association are a scope, the record's class is now checked as well as its id.
+- A `belongs_to` foreign key that the association cannot load (e.g. hidden by a `default_scope` or a scope on the association, or not existing) is now rejected, also with `allow_blank: true`. A saved reference stays valid as long as its foreign key is not changed.
+- Assignable values are compared the same way for unloaded scopes, loaded scopes and arrays. Instances of subclasses of an allowed record's class (e.g. ActiveType form models) are accepted.
+- When the assignable values are a scope over a subclass of the association's class (e.g. `Artist::AsSigned.where(...)`), a plain `Artist` is no longer accepted. Use a scope over the association's own class instead.
+- Validating a `belongs_to` association no longer loads the previously saved record.
+- The decisions which `belongs_to` values are accepted are made in small private methods that you can override for unusual setups. See the README.
+- The gemspec now declares the ActiveRecord versions supported since 2.0.0 (>= 7.0). It previously allowed any version.
 
 ## 2.0.0 - 2025-12-18
 

@@ -1220,6 +1220,38 @@ describe AssignableValues::ActiveRecord do
           queries.size.should == 2
         end
 
+        it 'loads the association and checks whether it is assignable for a new record with a foreign key' do
+          artist = Artist.create!
+          record = artist_song_class.new(:artist_id => artist.id)
+          queries = sql_queries { record.valid?.should == true }
+          # One query loads the association from the foreign key, one checks whether the artist is assignable
+          queries.size.should == 2
+          queries.last.should =~ /\ASELECT 1 AS one\b/i
+        end
+
+        it 'only checks whether an assigned record is assignable for a new record' do
+          record = artist_song_class.new(:artist => Artist.create!)
+          queries = sql_queries { record.valid?.should == true }
+          queries.size.should == 1
+          queries.first.should =~ /\ASELECT 1 AS one\b/i
+        end
+
+        it 'does not look up the previously saved record separately when listing assignable values for an unchanged reference' do
+          record = artist_song_class.create!(:artist => Artist.create!)
+          record = artist_song_class.find(record.id)
+          queries = sql_queries { record.assignable_artists.to_a }
+          # One query loads the association (it is the previously saved record, since the reference
+          # is unchanged), one checks whether it is still assignable, one loads the assignable artists
+          queries.size.should == 3
+
+          record = artist_song_class.find(record.id)
+          record.artist # load the association
+          queries = sql_queries { record.assignable_artists }
+          # Only the check whether the previously saved artist is still assignable
+          queries.size.should == 1
+          queries.first.should =~ /\ASELECT 1 AS one\b/i
+        end
+
         it 'does not reload an assigned record with unsaved changes' do
           artist = Artist.create!(:name => 'original')
           record = artist_song_class.create!(:artist => Artist.create!)
