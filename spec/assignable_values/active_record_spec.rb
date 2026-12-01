@@ -1237,6 +1237,115 @@ describe AssignableValues::ActiveRecord do
 
       end
 
+      context 'when assignable values are a relation' do
+
+        def instantiated_class_names
+          class_names = []
+          subscriber = ActiveSupport::Notifications.subscribe('instantiation.active_record') do |*, payload|
+            class_names << payload[:class_name]
+          end
+          yield
+          class_names
+        ensure
+          ActiveSupport::Notifications.unsubscribe(subscriber)
+        end
+
+        it 'checks an assigned record against a loaded relation without querying the database or reloading the relation' do
+          allowed_artist = Artist.create!
+          forbidden_artist = Artist.create!
+          allowed_artists = Artist.where(:id => allowed_artist.id).load
+          loaded_records = allowed_artists.records
+          klass = Song.disposable_copy do
+            assignable_values_for :artist do
+              allowed_artists
+            end
+          end
+          allowed_record = klass.new(:artist => allowed_artist)
+          forbidden_record = klass.new(:artist => forbidden_artist)
+
+          queries = sql_queries do
+            allowed_record.valid?.should == true
+            forbidden_record.valid?.should == false
+          end
+
+          queries.should == []
+          allowed_artists.should be_loaded
+          allowed_artists.records.should equal(loaded_records)
+        end
+
+        it 'checks a foreign key against a loaded relation from a delegate without querying the database for the check' do
+          allowed_artist = Artist.create!
+          forbidden_artist = Artist.create!
+          allowed_artists = Artist.where(:id => allowed_artist.id).load
+          loaded_records = allowed_artists.records
+          delegate = Object.new
+          delegate.define_singleton_method(:assignable_song_artists) { allowed_artists }
+          klass = Song.disposable_copy do
+            assignable_values_for :artist, :through => lambda { delegate }
+          end
+
+          [[allowed_artist, true], [forbidden_artist, false]].each do |artist, valid|
+            record = klass.new(:artist_id => artist.id)
+            queries = sql_queries { record.valid?.should == valid }
+            # The only query loads the association from the foreign key (SELECT "artists".* ...).
+            # Checking whether the artist is in the loaded relation needs no query.
+            queries.size.should == 1
+            queries.first.should_not =~ /\ASELECT 1 AS one\b/i
+            queries.first.should =~ /\ASELECT .*artists.*\.\*/i
+          end
+
+          allowed_artists.should be_loaded
+          allowed_artists.records.should equal(loaded_records)
+        end
+
+        it 'checks an unloaded relation with a single EXISTS query and does not instantiate its records' do
+          signed_artist = Artist.create!(:signed => true)
+          unsigned_artist = Artist.create!(:signed => false)
+          klass = Song.disposable_copy do
+            assignable_values_for :artist do
+              Artist.where(:signed => true)
+            end
+          end
+
+          [[signed_artist, true], [unsigned_artist, false]].each do |artist, valid|
+            record = klass.new(:artist => artist)
+            queries = nil
+            class_names = instantiated_class_names do
+              queries = sql_queries { record.valid?.should == valid }
+            end
+            queries.size.should == 1
+            queries.first.should =~ /\ASELECT 1 AS one\b/i
+            class_names.should_not include('Artist')
+          end
+        end
+
+        # A relation with limit, offset or having is loaded to check whether it includes a record.
+        it 'respects the limit of a relation' do
+          artists = 3.times.map { Artist.create! }
+          klass = Song.disposable_copy do
+            assignable_values_for :artist do
+              Artist.order(:id).limit(2)
+            end
+          end
+          klass.new(:artist => artists[0]).should be_valid
+          klass.new(:artist => artists[1]).should be_valid
+          klass.new(:artist => artists[2]).should_not be_valid
+        end
+
+        it 'respects the offset of a relation' do
+          artists = 3.times.map { Artist.create! }
+          klass = Song.disposable_copy do
+            assignable_values_for :artist do
+              Artist.order(:id).offset(1)
+            end
+          end
+          klass.new(:artist => artists[0]).should_not be_valid
+          klass.new(:artist => artists[1]).should be_valid
+          klass.new(:artist => artists[2]).should be_valid
+        end
+
+      end
+
     end
 
     context 'when delegating using the :through option' do
