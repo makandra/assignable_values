@@ -8,6 +8,17 @@ def save_without_validation(record)
   end
 end
 
+def sql_queries
+  queries = []
+  subscriber = ActiveSupport::Notifications.subscribe('sql.active_record') do |*, payload|
+    queries << payload[:sql] unless ['SCHEMA', 'TRANSACTION'].include?(payload[:name])
+  end
+  yield
+  queries
+ensure
+  ActiveSupport::Notifications.unsubscribe(subscriber)
+end
+
 describe AssignableValues::ActiveRecord do
 
   describe '.assignable_values' do
@@ -793,6 +804,298 @@ describe AssignableValues::ActiveRecord do
             initialized_artists_count.should == 2
           end
         end
+
+        it 'also accepts a model class as the scope' do
+          artist = Artist.create!
+          klass = Song.disposable_copy do
+            assignable_values_for :artist do
+              Artist
+            end
+          end
+          klass.new(:artist => artist).should be_valid
+        end
+      end
+
+      context 'with single table inheritance' do
+
+        it 'allows a record of a subclass if the assignable values are a scope of the base class' do
+          klass = Song.disposable_copy do
+            assignable_values_for :label do
+              Label.all
+            end
+          end
+          klass.new(:label => IndieLabel.create!).should be_valid
+        end
+
+        it 'does not allow a record of a sibling subclass if the assignable values are a scope of a subclass' do
+          indie_label = IndieLabel.create!
+          major_label = MajorLabel.create!
+          klass = Song.disposable_copy do
+            assignable_values_for :label do
+              IndieLabel.all
+            end
+          end
+          klass.new(:label => indie_label).should be_valid
+          klass.new(:label => major_label).should_not be_valid
+          klass.new(:label_id => major_label.id).should_not be_valid
+        end
+
+        it 'validates a polymorphic association to a model with single table inheritance' do
+          indie_label = IndieLabel.create!
+          major_label = MajorLabel.create!
+          klass = Song.disposable_copy do
+            assignable_values_for :promoter do
+              IndieLabel.all
+            end
+          end
+          klass.new(:promoter => indie_label).should be_valid
+          klass.new(:promoter_type => 'Label', :promoter_id => indie_label.id).should be_valid
+          klass.new(:promoter => major_label).should_not be_valid
+          klass.new(:promoter_type => 'Label', :promoter_id => major_label.id).should_not be_valid
+        end
+
+      end
+
+      context 'with a polymorphic association' do
+
+        let(:klass) do
+          Song.disposable_copy do
+            assignable_values_for :promoter do
+              Artist.all
+            end
+          end
+        end
+
+        it 'does not allow a record of another class, even if the assignable values contain a record with the same id' do
+          artist = Artist.create!
+          label = Label.create!(:id => artist.id)
+          klass.new(:promoter => artist).should be_valid
+          klass.new(:promoter => label).should_not be_valid
+          klass.new(:promoter_type => 'Label', :promoter_id => artist.id).should_not be_valid
+        end
+
+        it 'does not allow to change only the type of a saved record to another class with the same id' do
+          artist = Artist.create!
+          Label.create!(:id => artist.id)
+          record = klass.create!(:promoter => artist)
+          record.promoter_type = 'Label'
+          record.should_not be_valid
+        end
+
+        it 'does not raise an error when the foreign key of a saved record changes' do
+          record = klass.create!(:promoter => Artist.create!)
+          record.promoter = Artist.create!
+          expect { record.valid? }.to_not raise_error
+          record.should be_valid
+          record.promoter = Label.create!
+          record.should_not be_valid
+        end
+
+        it 'lists a previously saved record of another class as assignable after the association changed' do
+          label = Label.create!
+          artist = Artist.create!
+          record = Song.disposable_copy.create!(:promoter => label)
+          record = klass.find(record.id)
+          record.promoter = artist
+          record.assignable_promoters.should =~ [label, artist]
+          record.assignable_promoters(:include_old_value => false).to_a.should == [artist]
+        end
+
+        it 'considers a type without a foreign key to be blank' do
+          klass.new(:promoter_type => 'Artist').should_not be_valid
+          klass_allowing_blank = Song.disposable_copy do
+            assignable_values_for :promoter, :allow_blank => true do
+              Artist.all
+            end
+          end
+          klass_allowing_blank.new(:promoter_type => 'Artist').should be_valid
+        end
+
+      end
+
+      context 'when the foreign key points to a record that the association cannot load' do
+
+        def song_class(options = {})
+          Song.disposable_copy do
+            assignable_values_for :venue, options do
+              Venue.all
+            end
+          end
+        end
+
+        it 'does not allow a record that is hidden by the default scope of the associated model' do
+          trashed_venue = Venue.create!(:trashed => true)
+          song_class.new(:venue_id => trashed_venue.id).should_not be_valid
+          song_class(:allow_blank => true).new(:venue_id => trashed_venue.id).should_not be_valid
+          song_class(:allow_blank => lambda { true }).new(:venue_id => trashed_venue.id).should_not be_valid
+        end
+
+        it 'does not allow a hidden record for a saved record that had no association before' do
+          trashed_venue = Venue.create!(:trashed => true)
+          record = song_class.create!(:venue => Venue.create!)
+          record.update_column(:venue_id, nil)
+          record.venue_id = trashed_venue.id
+          record.should_not be_valid
+        end
+
+        it 'does not allow a record that is hidden by a scope on the belongs_to association' do
+          signed_artist = Artist.create!(:signed => true)
+          unsigned_artist = Artist.create!(:signed => false)
+          klass = Song.disposable_copy do
+            belongs_to :artist, lambda { where(:signed => true) }
+            assignable_values_for :artist, :allow_blank => true do
+              Artist.all
+            end
+          end
+          klass.new(:artist_id => signed_artist.id).should be_valid
+          klass.new(:artist_id => unsigned_artist.id).should_not be_valid
+        end
+
+        it 'does not allow an id that does not exist' do
+          missing_id = Venue.unscoped.maximum(:id).to_i + 1
+          song_class.new(:venue_id => missing_id).should_not be_valid
+          song_class(:allow_blank => true).new(:venue_id => missing_id).should_not be_valid
+        end
+
+        it 'attaches the error to the foreign key' do
+          record = song_class(:allow_blank => true).new(:venue_id => Venue.create!(:trashed => true).id)
+          record.valid?
+          record.errors[:venue_id].should == [I18n.t('errors.messages.inclusion')]
+        end
+
+        it 'allows a saved reference to a hidden record as long as the foreign key does not change' do
+          venue = Venue.create!
+          record = song_class.create!(:venue => venue)
+          venue.update_column(:trashed, true)
+          record = song_class.find(record.id)
+          record.venue.should be_nil
+          record.year = 1975 # change any other attribute to make the record dirty
+          record.should be_valid
+
+          record.venue_id = Venue.create!(:trashed => true).id
+          record.should_not be_valid
+        end
+
+        it 'allows a saved reference to a deleted record as long as the foreign key does not change' do
+          venue = Venue.create!
+          other_venue = Venue.create!
+          record = song_class.create!(:venue => venue)
+          Venue.delete_all
+          record = song_class.find(record.id)
+          record.venue.should be_nil
+          record.year = 1975 # change any other attribute to make the record dirty
+          record.should be_valid
+
+          record.venue_id = other_venue.id
+          record.should_not be_valid
+        end
+
+        it 'skips the validation if assignable values are delegated to an unavailable delegate' do
+          klass = Song.disposable_copy do
+            assignable_values_for :venue, :through => lambda { nil }
+          end
+          klass.new(:venue_id => Venue.create!(:trashed => true).id).should be_valid
+        end
+
+      end
+
+      context 'with a blank foreign key' do
+
+        it 'allows a blank foreign key if the :allow_blank option is set' do
+          klass = Song.disposable_copy do
+            assignable_values_for :venue, :allow_blank => true do
+              Venue.all
+            end
+          end
+          klass.new(:venue_id => nil).should be_valid
+        end
+
+        it 'does not allow a blank foreign key without the :allow_blank option' do
+          klass = Song.disposable_copy do
+            assignable_values_for :venue do
+              Venue.all
+            end
+          end
+          klass.new(:venue_id => nil).should_not be_valid
+        end
+
+        it 'does not allow to assign a new record that is not assignable to a saved record without an association' do
+          klass = Song.disposable_copy do
+            assignable_values_for :venue, :allow_blank => true do
+              Venue.all
+            end
+          end
+          record = klass.create!
+          record.venue = Venue.new
+          record.venue_id.should be_nil
+          record.should_not be_valid
+        end
+
+      end
+
+      context 'database queries during validation' do
+
+        let(:artist_song_class) do
+          Song.disposable_copy do
+            assignable_values_for :artist do
+              Artist.all
+            end
+          end
+        end
+
+        let(:promoter_song_class) do
+          Song.disposable_copy do
+            assignable_values_for :promoter do
+              Artist.all
+            end
+          end
+        end
+
+        it 'does not need more queries than before when the foreign key of a saved record has not changed' do
+          record = artist_song_class.create!(:artist => Artist.create!)
+          record = artist_song_class.find(record.id)
+          record.year = 1975 # change any other attribute to make the record dirty
+          queries = sql_queries { record.valid?.should == true }
+          # Before validation was based on the foreign key, it loaded the association (1 query)
+          queries.size.should <= 1
+        end
+
+        it 'needs fewer queries than before when the foreign key of a saved record changes to an assignable record' do
+          record = artist_song_class.create!(:artist => Artist.create!)
+          new_artist = Artist.create!
+          record = artist_song_class.find(record.id)
+          record.artist_id = new_artist.id
+          queries = sql_queries { record.valid?.should == true }
+          # Before validation was based on the foreign key, it loaded the association, loaded the
+          # previously saved record and checked whether the new record is assignable (3 queries)
+          queries.size.should < 3
+        end
+
+        it 'does not need more queries than an association load and an existence check when a polymorphic foreign key changes' do
+          record = promoter_song_class.create!(:promoter => Artist.create!)
+          new_promoter = Artist.create!
+          record = promoter_song_class.find(record.id)
+          record.promoter_id = new_promoter.id
+          queries = sql_queries { record.valid?.should == true }
+          # Before validation was based on the foreign key, it crashed in this case. Loading
+          # the association and checking whether the new record is assignable takes 2 queries.
+          queries.size.should <= 2
+        end
+
+        it 'does not reload an assigned record with unsaved changes' do
+          artist = Artist.create!(:name => 'original')
+          record = artist_song_class.create!(:artist => Artist.create!)
+          record = artist_song_class.find(record.id)
+          record.artist = artist
+          artist.name = 'changed'
+          queries = sql_queries { record.valid?.should == true }
+          record.artist.should equal(artist)
+          artist.name.should == 'changed'
+          artist.should be_changed
+          # Only the query checking whether the artist is assignable may run
+          queries.reject { |query| query =~ /\ASELECT 1 AS one\b/i }.should == []
+        end
+
       end
 
     end

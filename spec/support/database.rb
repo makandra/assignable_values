@@ -3,10 +3,25 @@ database.connect
 
 database.rewrite_schema! do
 
-  create_table :artists
+  create_table :artists do |t|
+    t.string :name
+    t.boolean :signed, :default => false
+  end
+
+  create_table :labels do |t|
+    t.string :type
+  end
+
+  create_table :venues do |t|
+    t.boolean :trashed, :default => false
+  end
 
   create_table :songs do |t|
     t.integer :artist_id
+    t.integer :label_id
+    t.integer :venue_id
+    t.string :promoter_type
+    t.integer :promoter_id
     t.string :genre
     t.integer :year
     t.integer :duration

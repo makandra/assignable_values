@@ -112,12 +112,11 @@ module AssignableValues
 
         def included_in_assignable_values?(record, value)
           values_or_scope = assignable_values(record, :include_old_value => false)
-
-          if is_scope?(values_or_scope)
-            values_or_scope.exists?(value.id) unless value.nil?
-          else
-            values_or_scope.include?(value)
-          end
+          # A model class can be used like a scope, but Module#include? does not look for records.
+          values_or_scope = values_or_scope.all if values_or_scope.is_a?(Class)
+          # For a scope, Relation#include? also checks the record's class, so a record of another class
+          # with the same id is not included. Unless the scope is already loaded, it only runs an EXISTS query.
+          values_or_scope.include?(value)
         end
 
         def is_scope?(object)
@@ -265,11 +264,16 @@ module AssignableValues
         end
 
         def assignable_values_from_delegate(record)
-          delegate = delegate(record)
-          delegate.present? or raise DelegateUnavailable, "Cannot query a nil delegate for assignable values"
+          delegate = available_delegate(record)
           delegate_query_method = :"assignable_#{model.name.underscore.gsub('/', '_')}_#{property.to_s.pluralize}"
           args = delegate.method(delegate_query_method).arity == 0 ? [] : [record]
           delegate.send(delegate_query_method, *args)
+        end
+
+        def available_delegate(record)
+          delegate = delegate(record)
+          delegate.present? or raise DelegateUnavailable, "Cannot query a nil delegate for assignable values"
+          delegate
         end
 
         def ensure_values_given

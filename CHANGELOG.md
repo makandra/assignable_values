@@ -10,7 +10,9 @@ This project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html
 
 ### Compatible changes
 
--
+- Security fix: When the assignable values of a polymorphic `belongs_to` association are a scope, a record of another class with an id that exists in the scope is no longer accepted.
+- Security fix: A `belongs_to` foreign key that points to a record the association cannot load (because it does not exist, or is hidden by a `default_scope` or by a scope on the association) is no longer accepted as blank. Newly assigned ids like these are now rejected, even with `allow_blank: true`. A saved reference stays valid as long as its foreign key is not changed, even if its record is now hidden or deleted.
+- Validating a `belongs_to` association no longer loads the previously saved record, and no longer crashes when the foreign key of a polymorphic association changes.
 
 ## 2.0.0 - 2025-12-18
 

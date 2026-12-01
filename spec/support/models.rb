@@ -4,9 +4,27 @@ class Artist < ActiveRecord::Base
 
 end
 
+class Label < ActiveRecord::Base
+end
+
+class IndieLabel < Label
+end
+
+class MajorLabel < Label
+end
+
+class Venue < ActiveRecord::Base
+
+  default_scope { where(:trashed => false) }
+
+end
+
 class Song < ActiveRecord::Base
 
   belongs_to :artist
+  belongs_to :label
+  belongs_to :venue
+  belongs_to :promoter, :polymorphic => true
 
   attr_accessor :virtual_sub_genre, :virtual_sub_genres, :virtual_multi_genres
 
