@@ -85,9 +85,10 @@ module AssignableValues
           end
         end
 
-        # A record can be assigned without changing the foreign key, e.g. an unsaved record when the foreign
-        # key is blank. If that record is saved on its own afterwards, it has an id the foreign key does not
-        # have yet. Either way the assigned record was never validated, so it must be.
+        # A record can be assigned without changing the foreign key, e.g. an unsaved record while the key is nil.
+        # On save, ActiveRecord saves a new belongs_to target and writes its id into the foreign key (by default;
+        # only autosave: false turns this off). It also writes the id of a target that was saved separately in the
+        # meantime. So the stored key is not the unchanged one we see here, and the assigned record must be validated.
         # We don't need to compare the type of a polymorphic association. When the type changes,
         # ActiveRecord considers the loaded record stale and loads it again.
         def loaded_record_matches_foreign_key?(record)
@@ -101,20 +102,26 @@ module AssignableValues
           !record.new_record?
         end
 
+        # The record the foreign key points to in the database. It keeps a record's current value listed as
+        # assignable even if it is no longer allowed. We can't ask ActiveRecord for it: the association reader
+        # follows the changed key, and association.klass uses the current polymorphic type. So we read the saved
+        # key and type with attribute_in_database. Custom primary keys need association_primary_key.
         def previously_saved_value(record)
           old_id = record.attribute_in_database(association_id_method)
-          if old_id.present?
-            if reference_attributes_unchanged?(record)
-              current_value(record) # No need to query the database if nothing changed.
-            else
-              old_class = if reflection.polymorphic?
-                old_type = record.attribute_in_database(reflection.foreign_type)
-                record.class.polymorphic_class_for(old_type) if old_type.present?
-              else
-                reflection.klass
-              end
-              old_class&.find_by(reflection.association_primary_key(old_class) => old_id)
-            end
+          return if old_id.blank?
+          return current_value(record) if reference_attributes_unchanged?(record) # No query if nothing changed.
+
+          old_class = previously_saved_class(record)
+          old_class&.find_by(reflection.association_primary_key(old_class) => old_id)
+        end
+
+        # A polymorphic association needs the saved type to find the class.
+        def previously_saved_class(record)
+          if reflection.polymorphic?
+            old_type = record.attribute_in_database(reflection.foreign_type)
+            record.class.polymorphic_class_for(old_type) if old_type.present?
+          else
+            reflection.klass
           end
         end
 

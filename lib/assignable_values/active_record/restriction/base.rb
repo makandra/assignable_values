@@ -115,28 +115,28 @@ module AssignableValues
           if is_scope?(values_or_scope)
             scope_includes_value?(values_or_scope, value)
           else
-            records_include_value?(values_or_scope, value)
+            array_includes_value?(values_or_scope, value)
           end
         end
 
         # Is the value contained in a scope of assignable values?
-        # A loaded scope is checked in memory, like a list. Otherwise Relation#include? requires the value
+        # A loaded scope is checked in memory, like an Array. Otherwise Relation#include? requires the value
         # to be an instance of the scope's class (or a subclass) and runs an EXISTS query.
         def scope_includes_value?(scope, value)
           if scope.loaded?
-            records_include_value?(scope.records, value)
+            array_includes_value?(scope.records, value)
           else
             scope.include?(value)
           end
         end
 
-        # Is the value contained in a list of assignable values (an Array or a loaded scope)?
+        # Is the value contained in an Array of assignable values (given as an Array, or the records of a loaded scope)?
         # Records are matched with same_record?, other values (e.g. strings) with ==.
-        def records_include_value?(records, value)
+        def array_includes_value?(array, value)
           if value.is_a?(::ActiveRecord::Base)
-            records.any? { |allowed_record| same_record?(allowed_record, value) }
+            array.any? { |allowed_value| same_record?(allowed_value, value) }
           else
-            records.include?(value)
+            array.include?(value)
           end
         end
 
@@ -281,7 +281,7 @@ module AssignableValues
           end
 
           if model_class?(assignable_values)
-            # A model class (e.g. `{ Artist }`) means all its records
+            # A block that returns a model class (e.g. Artist) means all its records.
             assignable_values.all
           elsif is_scope?(assignable_values)
             assignable_values
