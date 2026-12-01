@@ -1239,17 +1239,6 @@ describe AssignableValues::ActiveRecord do
 
       context 'when assignable values are a relation' do
 
-        def instantiated_class_names
-          class_names = []
-          subscriber = ActiveSupport::Notifications.subscribe('instantiation.active_record') do |*, payload|
-            class_names << payload[:class_name]
-          end
-          yield
-          class_names
-        ensure
-          ActiveSupport::Notifications.unsubscribe(subscriber)
-        end
-
         it 'checks an assigned record against a loaded relation without querying the database or reloading the relation' do
           allowed_artist = Artist.create!
           forbidden_artist = Artist.create!

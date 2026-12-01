@@ -115,16 +115,41 @@ module AssignableValues
           if is_scope?(values_or_scope)
             scope_includes_value?(values_or_scope, value)
           else
-            values_or_scope.include?(value)
+            records_include_value?(values_or_scope, value)
           end
         end
 
         # Override point: Is the value contained in a scope of assignable values?
-        # Relation#include? requires the value to be an instance of the scope's class (or a subclass),
-        # so a record of another class with the same id is rejected. Unless the scope is already
-        # loaded or has a limit, offset or having clause, it only runs an EXISTS query.
+        # A loaded scope is checked in memory, like a list. Otherwise Relation#include? requires the value
+        # to be an instance of the scope's class (or a subclass) and runs an EXISTS query.
         def scope_includes_value?(scope, value)
-          scope.include?(value)
+          if scope.loaded?
+            records_include_value?(scope.records, value)
+          else
+            scope.include?(value)
+          end
+        end
+
+        # Override point: Is the value contained in a list of assignable values (an Array or a loaded scope)?
+        # Records are matched with same_record?, other values (e.g. strings) with ==.
+        def records_include_value?(records, value)
+          if value.is_a?(::ActiveRecord::Base)
+            records.any? { |allowed_record| allowed_record.is_a?(::ActiveRecord::Base) && same_record?(allowed_record, value) }
+          else
+            records.include?(value)
+          end
+        end
+
+        # Override point: Is the value the same record as an allowed record?
+        # A saved value matches when it has the same id and is an instance of the allowed record's class or of a
+        # subclass (e.g. from ActiveType). That also means it is stored in the same table. An unsaved value only
+        # matches itself.
+        def same_record?(allowed_record, value)
+          if value.new_record?
+            allowed_record.equal?(value)
+          else
+            value.is_a?(allowed_record.class) && value.id == allowed_record.id
+          end
         end
 
         def is_scope?(object)
