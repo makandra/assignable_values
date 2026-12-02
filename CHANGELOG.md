@@ -10,6 +10,12 @@ This project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html
 
 ### Compatible changes
 
+-
+
+## 2.1.0 - 2026-12-02
+
+### Compatible changes
+
 - When the assignable values of a polymorphic `belongs_to` association are a scope, the record's class is now checked as well as its id.
 - A `belongs_to` foreign key that the association cannot load (e.g. hidden by a `default_scope` or a scope on the association, or not existing) is now rejected, also with `allow_blank: true`. A saved reference stays valid as long as its foreign key is not changed.
   - This also rejects placeholder values sent through the foreign key, e.g. a form that lists a fake record like `User.new(id: 'reset')` among the assignable values and submits `user_id: 'reset'` to mean "remove". This only worked before because the association loaded nothing and `allow_blank` let it pass. Move such placeholders out of the `belongs_to` restriction: in a form model, submit the choice through a separate virtual attribute (e.g. `attribute :user_choice`), restrict that attribute with plain values (e.g. `assignable_values_for :user_choice, allow_blank: true do ['reset', *User.where(...).ids.map(&:to_s)] end`), list the select box options from a regular method, and set the real foreign key from it.
